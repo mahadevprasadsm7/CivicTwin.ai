@@ -1,0 +1,687 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>CivicTwin AI | Infrastructure Intelligence</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
+</head>
+
+<body>
+
+<div class="app-container">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+
+        <div class="logo">
+            <h2>CivicTwin <span>AI</span></h2>
+            <p>Infrastructure Intelligence</p>
+        </div>
+
+        <nav class="navigation">
+
+            <button class="nav-link active" data-page="dashboard">
+                Overview Dashboard
+            </button>
+
+            <button class="nav-link" data-page="assets">
+                Asset Monitoring
+            </button>
+
+            <button class="nav-link" data-page="prediction">
+                AI Risk Prediction
+            </button>
+
+            <button class="nav-link" data-page="maintenance">
+                Maintenance Planner
+            </button>
+
+            <button class="nav-link" data-page="field-inspection">
+                Field Inspection
+            </button>
+
+        </nav>
+
+        <div class="sidebar-footer">
+            <p>Powered by AI</p>
+            <small>CivicTwin AI Project</small>
+        </div>
+
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <header class="topbar">
+
+            <div>
+                <h1 id="page-title">Overview Dashboard</h1>
+                <p>Intelligent Public Infrastructure Monitoring</p>
+            </div>
+
+            <div class="system-status">
+                <span class="status-indicator"></span>
+                System Online
+            </div>
+
+        </header>
+
+
+        <!-- 1. OVERVIEW DASHBOARD -->
+        <section class="page active" id="dashboard">
+
+            <div class="page-heading">
+                <h2>Infrastructure Overview</h2>
+                <p>Monitor the overall condition of public infrastructure.</p>
+            </div>
+
+            <div class="stats-grid">
+
+                <div class="stat-card">
+                    <h3>Total Assets</h3>
+                    <h2 id="total-assets">0</h2>
+                    <p>Registered infrastructure assets</p>
+                </div>
+
+                <div class="stat-card danger">
+                    <h3>High Risk</h3>
+                    <h2 id="high-risk">0</h2>
+                    <p>Require immediate attention</p>
+                </div>
+
+                <div class="stat-card warning">
+                    <h3>Medium Risk</h3>
+                    <h2 id="medium-risk">0</h2>
+                    <p>Require monitoring</p>
+                </div>
+
+                <div class="stat-card success">
+                    <h3>Low Risk</h3>
+                    <h2 id="low-risk">0</h2>
+                    <p>Assets in good condition</p>
+                </div>
+
+            </div>
+
+
+            <div class="charts-grid">
+
+                <div class="content-card">
+                    <h3>Asset Distribution</h3>
+                    <canvas id="assetChart"></canvas>
+                </div>
+
+                <div class="content-card">
+                    <h3>Infrastructure Risk Distribution</h3>
+                    <canvas id="riskChart"></canvas>
+                </div>
+
+            </div>
+
+
+            <div class="content-card">
+
+                <h3>High Priority Infrastructure Assets</h3>
+
+                <div class="table-container">
+
+                    <table>
+
+                        <thead>
+                            <tr>
+                                <th>Asset ID</th>
+                                <th>Asset Type</th>
+                                <th>Location</th>
+                                <th>Condition</th>
+                                <th>Risk Probability</th>
+                                <th>Risk Level</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="priority-table">
+                            <tr>
+                                <td colspan="6">Loading assets...</td>
+                            </tr>
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- 2. ASSET MONITORING -->
+        <section class="page" id="assets">
+
+            <div class="page-heading">
+                <h2>Asset Monitoring</h2>
+                <p>View and filter registered infrastructure assets.</p>
+            </div>
+
+            <div class="content-card">
+
+                <div class="filter-section">
+
+                    <div>
+
+                        <label for="type-filter">Asset Type</label>
+
+                        <select id="type-filter">
+
+                            <option value="All">All Types</option>
+                            <option value="Road">Road</option>
+                            <option value="Bridge">Bridge</option>
+                            <option value="Streetlight">Streetlight</option>
+                            <option value="Water Pipeline">Water Pipeline</option>
+
+                        </select>
+
+                    </div>
+
+
+                    <div>
+
+                        <label for="zone-filter">Location</label>
+
+                        <select id="zone-filter">
+
+                            <option value="All">All Locations</option>
+                            <option value="North Zone">North Zone</option>
+                            <option value="South Zone">South Zone</option>
+                            <option value="East Zone">East Zone</option>
+                            <option value="West Zone">West Zone</option>
+                            <option value="Central Zone">Central Zone</option>
+
+                        </select>
+
+                    </div>
+
+                </div>
+
+
+                <div class="table-container">
+
+                    <table>
+
+                        <thead>
+                            <tr>
+                                <th>Asset ID</th>
+                                <th>Asset Type</th>
+                                <th>Location</th>
+                                <th>Age</th>
+                                <th>Condition</th>
+                                <th>Risk Probability</th>
+                                <th>Risk Level</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="assets-table">
+
+                            <tr>
+                                <td colspan="7">Loading assets...</td>
+                            </tr>
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- 3. AI RISK PREDICTION -->
+        <section class="page" id="prediction">
+
+            <div class="page-heading">
+                <h2>AI Risk Prediction</h2>
+                <p>Predict infrastructure failure risk using asset information.</p>
+            </div>
+
+
+            <div class="content-card">
+
+                <form id="prediction-form">
+
+                    <div class="form-grid">
+
+                        <div>
+                            <label for="age">Asset Age (Years)</label>
+
+                            <input
+                                type="number"
+                                id="age"
+                                min="1"
+                                max="50"
+                                placeholder="Enter asset age"
+                                required
+                            >
+                        </div>
+
+
+                        <div>
+                            <label for="condition">Asset Condition</label>
+
+                            <select id="condition" required>
+
+                                <option value="">Select Condition</option>
+                                <option value="Good">Good</option>
+                                <option value="Average">Average</option>
+                                <option value="Poor">Poor</option>
+
+                            </select>
+                        </div>
+
+
+                        <div>
+                            <label for="usage">Usage Intensity</label>
+
+                            <select id="usage" required>
+
+                                <option value="">Select Usage</option>
+                                <option value="Low">Low</option>
+                                <option value="Medium">Medium</option>
+                                <option value="High">High</option>
+
+                            </select>
+                        </div>
+
+
+                        <div>
+                            <label for="incidents">Previous Incidents</label>
+
+                            <input
+                                type="number"
+                                id="incidents"
+                                min="0"
+                                max="10"
+                                placeholder="Enter number of incidents"
+                                required
+                            >
+                        </div>
+
+
+                        <div>
+                            <label for="inspection">
+                                Days Since Last Inspection
+                            </label>
+
+                            <input
+                                type="number"
+                                id="inspection"
+                                min="0"
+                                max="365"
+                                placeholder="Enter days"
+                                required
+                            >
+                        </div>
+
+                    </div>
+
+
+                    <button type="submit" class="primary-btn">
+                        Predict Infrastructure Risk
+                    </button>
+
+                </form>
+
+
+                <!-- PREDICTION RESULT -->
+                <div id="prediction-result"
+                     class="prediction-result hidden">
+
+                    <h3>AI Prediction Result</h3>
+
+                    <p>
+                        Risk Probability:
+                        <strong id="risk-probability">--</strong>
+                    </p>
+
+                    <p>
+                        Risk Level:
+                        <strong id="risk-level">--</strong>
+                    </p>
+
+                    <p>
+                        Recommendation:
+                        <span id="recommendation">--</span>
+                    </p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- 4. MAINTENANCE PLANNER -->
+        <section class="page" id="maintenance">
+
+            <div class="page-heading">
+                <h2>Maintenance Planner</h2>
+                <p>Identify infrastructure assets requiring maintenance.</p>
+            </div>
+
+
+            <div class="content-card">
+
+                <div class="section-header">
+
+                    <h3>Maintenance Schedule</h3>
+
+                    <button id="download-csv" class="secondary-btn">
+                        Download CSV
+                    </button>
+
+                </div>
+
+
+                <div class="table-container">
+
+                    <table>
+
+                        <thead>
+                            <tr>
+                                <th>Asset ID</th>
+                                <th>Asset Type</th>
+                                <th>Location</th>
+                                <th>Risk Probability</th>
+                                <th>Risk Level</th>
+                                <th>Recommended Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="maintenance-table">
+
+                            <tr>
+                                <td colspan="6">Loading maintenance data...</td>
+                            </tr>
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- 5. FIELD INSPECTION -->
+        <section class="page" id="field-inspection">
+
+            <div class="page-heading">
+
+                <h2>Field Inspection</h2>
+
+                <p>
+                    Capture infrastructure images, collect GPS coordinates
+                    and generate AI-based inspection reports.
+                </p>
+
+            </div>
+
+
+            <!-- GPS LOCATION -->
+            <div class="content-card">
+
+                <h3>1. GPS Location</h3>
+
+                <p>
+                    Capture your current location automatically, or enter
+                    coordinates manually if browser GPS is unavailable.
+                </p>
+
+                <div id="gps-status" class="status-message">
+                    Location not captured.
+                </div>
+
+                <div class="form-grid">
+
+                    <div>
+                        <label for="latitude">Latitude</label>
+
+                        <input
+                            type="text"
+                            id="latitude"
+                            placeholder="Latitude (optional)"
+                        >
+                    </div>
+
+                    <div>
+                        <label for="longitude">Longitude</label>
+
+                        <input
+                            type="text"
+                            id="longitude"
+                            placeholder="Longitude (optional)"
+                        >
+                    </div>
+
+                    <div>
+                        <label for="accuracy">GPS Accuracy (Metres)</label>
+
+                        <input
+                            type="text"
+                            id="accuracy"
+                            placeholder="GPS accuracy (optional)"
+                        >
+                    </div>
+
+                </div>
+
+                <button type="button"
+                        id="get-location"
+                        class="primary-btn">
+                    Capture Current Location
+                </button>
+
+            </div>
+
+
+            <!-- CAMERA INSPECTION -->
+            <div class="content-card">
+
+                <h3>2. Live Camera Inspection</h3>
+
+                <p>
+                    Use your device camera to capture road damage,
+                    potholes, cracks and other infrastructure defects.
+                </p>
+
+                <div class="camera-container">
+
+                    <video
+                        id="camera-video"
+                        autoplay
+                        playsinline
+                        muted
+                        style="display:none; width:100%; max-width:650px; border-radius:12px;"
+                    ></video>
+
+                    <canvas
+                        id="camera-canvas"
+                        style="display:none;"
+                    ></canvas>
+
+                </div>
+
+
+                <div class="camera-controls">
+
+                    <button type="button"
+                            id="start-camera"
+                            class="primary-btn">
+                        Start Camera
+                    </button>
+
+                    <button
+                        type="button"
+                        id="capture-photo"
+                        class="secondary-btn"
+                        disabled
+                    >
+                        Capture Photo
+                    </button>
+
+                    <button type="button"
+                            id="stop-camera"
+                            class="secondary-btn">
+                        Stop Camera
+                    </button>
+
+                </div>
+
+
+                <div id="camera-status" class="status-message">
+                    Camera is not active.
+                </div>
+
+            </div>
+
+
+            <!-- MEDIA UPLOAD -->
+            <div class="content-card">
+
+                <h3>3. Upload Inspection Media</h3>
+
+                <p>
+                    Alternatively, upload an existing infrastructure
+                    photograph or video for inspection.
+                </p>
+
+
+                <div class="upload-grid">
+
+                    <div class="upload-option">
+
+                        <label for="field-photo">
+                            Upload Infrastructure Photograph
+                        </label>
+
+                        <input
+                            type="file"
+                            id="field-photo"
+                            accept="image/jpeg,image/png,image/webp"
+                            capture="environment"
+                        >
+
+                    </div>
+
+
+                    <div class="upload-option">
+
+                        <label for="field-video">
+                            Upload Infrastructure Video
+                        </label>
+
+                        <input
+                            type="file"
+                            id="field-video"
+                            accept="video/mp4,video/quicktime,video/webm"
+                            capture="environment"
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div id="media-preview" class="media-preview"></div>
+
+            </div>
+
+
+            <!-- SUBMIT INSPECTION -->
+            <div class="content-card">
+
+                <h3>4. Submit Field Inspection</h3>
+
+                <p>
+                    Submit the captured image or video along with
+                    the available GPS information.
+                </p>
+
+                <button
+                    type="button"
+                    id="submit-field-report"
+                    class="primary-btn"
+                >
+                    Submit Inspection Report
+                </button>
+
+                <div id="upload-status" class="status-message"></div>
+
+            </div>
+
+
+            <!-- AI RESULTS -->
+            <div
+                class="content-card"
+                id="field-ai-results"
+                style="display:none;"
+            >
+
+                <h3>5. AI Inspection Analysis</h3>
+
+                <div id="field-ai-description"></div>
+
+                <div id="field-ai-severity"></div>
+
+            </div>
+
+
+            <!-- PREVIOUS REPORTS -->
+            <div class="content-card">
+
+                <h3>6. Previous Field Inspection Reports</h3>
+
+                <div id="field-report-list">
+
+                    <p>No field inspection reports available yet.</p>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- FOOTER -->
+        <footer class="main-footer">
+
+            <p>
+                CivicTwin AI – Intelligent Public Infrastructure
+                Monitoring & Predictive Maintenance
+            </p>
+
+            <small>
+                AI-powered infrastructure management system
+            </small>
+
+        </footer>
+
+    </main>
+
+</div>
+
+
+<!-- JAVASCRIPT -->
+<script src="{{ url_for('static', filename='js/script.js') }}" defer></script>
+
+</body>
+</html>
