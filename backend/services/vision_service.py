@@ -141,22 +141,65 @@ def _post_json(url, payload, headers=None, timeout=120, provider="Vision API"):
         with urllib.request.urlopen(req, timeout=timeout) as response:
             return json.loads(response.read().decode("utf-8"))
 
-    except urllib.error.URLError as error:
-        raise RuntimeError(f"Cannot connect to {provider}: {error}") from error
-
     except urllib.error.HTTPError as error:
         details = error.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"{provider} error {error.code}: {details}") from error
+
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"Cannot connect to {provider}: {error}") from error
 
     except (json.JSONDecodeError, TimeoutError, OSError) as error:
         raise RuntimeError(f"{provider} request failed: {error}") from error
 
 
+def _discover_gemini_models(api_key):
+    """Query Gemini ListModels API to find active generateContent text/vision models."""
+
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models",
+        headers={"x-goog-api-key": api_key},
+        method="GET",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return []
+
+    candidates = []
+    for entry in data.get("models") or []:
+        methods = entry.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+
+        name = (entry.get("name") or "").removeprefix("models/")
+        lower = name.lower()
+        if not lower.startswith("gemini"):
+            continue
+        if any(skip in lower for skip in ("tts", "embedding", "imagen", "veo", "aqa")):
+            continue
+        candidates.append(name)
+
+    # Prefer Flash models first (newest order from API or lexical descending)
+    flash_models = sorted(
+        [m for m in candidates if "flash" in m.lower()],
+        reverse=True,
+    )
+    other_models = [m for m in candidates if m not in flash_models]
+    return flash_models + other_models
+
+
 def _analyse_with_gemini(image_data, mime_type, api_key):
     """Analyse an image using the Google Gemini REST API."""
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-    url = GEMINI_API_URL.format(model=model)
+    configured = os.getenv("GEMINI_MODEL", "").strip().removeprefix("models/")
+    models_to_try = (
+        [configured]
+        if configured
+        else ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    )
+
     payload = {
         "contents": [
             {
@@ -169,22 +212,48 @@ def _analyse_with_gemini(image_data, mime_type, api_key):
         "generationConfig": {"temperature": 0.1},
     }
 
-    result = _post_json(
-        url,
-        payload,
-        headers={"x-goog-api-key": api_key},
-        timeout=90,
-        provider="Gemini",
-    )
+    last_error = None
+    discovered = False
+    index = 0
 
-    candidates = result.get("candidates") or []
-    parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
-    text = "\n".join(part.get("text", "") for part in parts).strip()
+    while index < len(models_to_try):
+        model = models_to_try[index]
+        index += 1
+        url = GEMINI_API_URL.format(model=model)
 
-    if not text:
-        raise RuntimeError("Gemini returned an empty response.")
+        try:
+            result = _post_json(
+                url,
+                payload,
+                headers={"x-goog-api-key": api_key},
+                timeout=90,
+                provider="Gemini",
+            )
+            candidates = result.get("candidates") or []
+            parts = (
+                (candidates[0].get("content") or {}).get("parts") or []
+                if candidates
+                else []
+            )
+            text = "\n".join(part.get("text", "") for part in parts).strip()
 
-    return text
+            if not text:
+                raise RuntimeError("Gemini returned an empty response.")
+
+            return text
+
+        except RuntimeError as error:
+            last_error = error
+            if "Gemini error 404:" not in str(error):
+                raise
+
+            if not discovered:
+                discovered = True
+                for candidate in _discover_gemini_models(api_key):
+                    if candidate not in models_to_try:
+                        models_to_try.append(candidate)
+
+    raise last_error or RuntimeError("No available Gemini model succeeded.")
 
 
 def _analyse_with_openai(image_data, mime_type, api_key):
