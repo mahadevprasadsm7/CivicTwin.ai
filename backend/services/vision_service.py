@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import time
 import urllib.request
 import urllib.error
 
@@ -177,7 +178,19 @@ def _discover_gemini_models(api_key):
         lower = name.lower()
         if not lower.startswith("gemini"):
             continue
-        if any(skip in lower for skip in ("tts", "embedding", "imagen", "veo", "aqa")):
+        if any(
+            skip in lower
+            for skip in (
+                "tts",
+                "embedding",
+                "imagen",
+                "veo",
+                "aqa",
+                "live",
+                "robotics",
+                "computer-use",
+            )
+        ):
             continue
         candidates.append(name)
 
@@ -188,6 +201,18 @@ def _discover_gemini_models(api_key):
     )
     other_models = [m for m in candidates if m not in flash_models]
     return flash_models + other_models
+
+
+def _extract_gemini_text(result):
+    """Extract generated text from a Gemini generateContent response payload."""
+
+    candidates = result.get("candidates") or []
+    parts = (
+        (candidates[0].get("content") or {}).get("parts") or []
+        if candidates
+        else []
+    )
+    return "\n".join(part.get("text", "") for part in parts).strip()
 
 
 def _analyse_with_gemini(image_data, mime_type, api_key):
@@ -229,14 +254,7 @@ def _analyse_with_gemini(image_data, mime_type, api_key):
                 timeout=90,
                 provider="Gemini",
             )
-            candidates = result.get("candidates") or []
-            parts = (
-                (candidates[0].get("content") or {}).get("parts") or []
-                if candidates
-                else []
-            )
-            text = "\n".join(part.get("text", "") for part in parts).strip()
-
+            text = _extract_gemini_text(result)
             if not text:
                 raise RuntimeError("Gemini returned an empty response.")
 
@@ -244,8 +262,29 @@ def _analyse_with_gemini(image_data, mime_type, api_key):
 
         except RuntimeError as error:
             last_error = error
-            if "Gemini error 404:" not in str(error):
+            err_msg = str(error)
+            is_retryable_status = any(
+                f"Gemini error {code}:" in err_msg
+                for code in (404, 429, 500, 502, 503, 504)
+            )
+            if not is_retryable_status:
                 raise
+
+            if "Gemini error 503:" in err_msg or "Gemini error 500:" in err_msg:
+                time.sleep(1.0)
+                try:
+                    result = _post_json(
+                        url,
+                        payload,
+                        headers={"x-goog-api-key": api_key},
+                        timeout=90,
+                        provider="Gemini",
+                    )
+                    text = _extract_gemini_text(result)
+                    if text:
+                        return text
+                except RuntimeError as retry_error:
+                    last_error = retry_error
 
             if not discovered:
                 discovered = True
