@@ -321,7 +321,7 @@ def create_field_report():
         except Exception as error:
 
             current_app.logger.warning(
-                "Ollama image analysis unavailable, saving fallback report: %s",
+                "Gemini image analysis unavailable, saving fallback report: %s",
                 error
             )
 

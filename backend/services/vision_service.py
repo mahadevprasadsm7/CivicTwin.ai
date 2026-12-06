@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 import os
 import time
@@ -7,25 +8,27 @@ import urllib.error
 
 from pathlib import Path
 
+try:
+    from PIL import Image, ImageOps
+except ImportError:
+    Image = None
+    ImageOps = None
+
 
 # ======================================================
-# CIVICTWIN AI - VISION AI SERVICE
-# Supports: Gemini API, OpenAI API, and Local Ollama
+# CIVICTWIN AI - GEMINI VISION AI SERVICE
 # ======================================================
-
-OLLAMA_URL = os.getenv(
-    "OLLAMA_URL",
-    "http://127.0.0.1:11434/api/generate"
-)
-
-MODEL_NAME = os.getenv("OLLAMA_MODEL", "qwen2.5vl:3b")
 
 GEMINI_API_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/"
     "{model}:generateContent"
 )
 
-OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
+DEFAULT_GEMINI_MODELS = (
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+)
 
 MIME_TYPES = {
     ".jpg": "image/jpeg",
@@ -98,25 +101,21 @@ Return all five sections, even if some findings are uncertain.
 
 
 def build_fallback_analysis(reason=None):
-    """Return a structured inspection report when AI vision is unavailable."""
+    """Return a structured inspection report when Gemini vision is unavailable."""
 
-    reason_note = (
-        f" Reason: {reason}."
-        if reason
-        else ""
-    )
+    reason_note = f" Reason: {reason}." if reason else ""
 
     return (
         "Infrastructure Type:\n"
         "Pending visual classification\n\n"
         "Visible Damage:\n"
         "Automated AI visual analysis is currently unavailable because the "
-        "configured AI vision service is offline or unreachable.\n\n"
+        "Gemini vision service could not be reached.\n\n"
         "Detailed Observations:\n"
         "The inspection photograph was uploaded and saved successfully, but "
         "automated visual inspection could not be completed at submission "
         f"time.{reason_note} Please review the uploaded image manually or "
-        "configure Gemini, OpenAI, or local Ollama for automated analysis.\n\n"
+        "verify your GEMINI_API_KEY configuration.\n\n"
         "Severity: Uncertain\n\n"
         "Recommended Maintenance Action:\n"
         "Perform a manual review of the uploaded photograph or schedule an "
@@ -124,8 +123,8 @@ def build_fallback_analysis(reason=None):
     )
 
 
-def _post_json(url, payload, headers=None, timeout=120, provider="Vision API"):
-    """Send a JSON POST request and return parsed JSON response."""
+def _post_json(url, payload, headers=None, timeout=45):
+    """Send a JSON POST request to Gemini and return parsed JSON."""
 
     request_headers = {"Content-Type": "application/json"}
     if headers:
@@ -144,17 +143,17 @@ def _post_json(url, payload, headers=None, timeout=120, provider="Vision API"):
 
     except urllib.error.HTTPError as error:
         details = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"{provider} error {error.code}: {details}") from error
+        raise RuntimeError(f"Gemini error {error.code}: {details}") from error
 
     except urllib.error.URLError as error:
-        raise RuntimeError(f"Cannot connect to {provider}: {error}") from error
+        raise RuntimeError(f"Cannot connect to Gemini: {error}") from error
 
     except (json.JSONDecodeError, TimeoutError, OSError) as error:
-        raise RuntimeError(f"{provider} request failed: {error}") from error
+        raise RuntimeError(f"Gemini request failed: {error}") from error
 
 
 def _discover_gemini_models(api_key):
-    """Query Gemini ListModels API to find active generateContent text/vision models."""
+    """Query Gemini ListModels API to find active generateContent Flash models."""
 
     req = urllib.request.Request(
         "https://generativelanguage.googleapis.com/v1beta/models",
@@ -163,7 +162,7 @@ def _discover_gemini_models(api_key):
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
+        with urllib.request.urlopen(req, timeout=20) as response:
             data = json.loads(response.read().decode("utf-8"))
     except Exception:
         return []
@@ -194,7 +193,6 @@ def _discover_gemini_models(api_key):
             continue
         candidates.append(name)
 
-    # Prefer Flash models first (newest order from API or lexical descending)
     flash_models = sorted(
         [m for m in candidates if "flash" in m.lower()],
         reverse=True,
@@ -215,15 +213,39 @@ def _extract_gemini_text(result):
     return "\n".join(part.get("text", "") for part in parts).strip()
 
 
+def _encode_image_for_vision(image_path, max_dimension=1280):
+    """Read and optionally resize/compress an image for fast Gemini upload."""
+
+    raw_bytes = image_path.read_bytes()
+    mime_type = MIME_TYPES.get(image_path.suffix.lower(), "image/jpeg")
+
+    if Image is None:
+        return base64.b64encode(raw_bytes).decode("utf-8"), mime_type
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            if ImageOps is not None:
+                img = ImageOps.exif_transpose(img)
+
+            width, height = img.size
+            if max(width, height) > max_dimension or len(raw_bytes) > 1_000_000:
+                img.thumbnail((max_dimension, max_dimension))
+                if img.mode not in ("RGB", "L"):
+                    img = img.convert("RGB")
+                buffer = io.BytesIO()
+                img.save(buffer, format="JPEG", quality=85, optimize=True)
+                return base64.b64encode(buffer.getvalue()).decode("utf-8"), "image/jpeg"
+    except Exception:
+        pass
+
+    return base64.b64encode(raw_bytes).decode("utf-8"), mime_type
+
+
 def _analyse_with_gemini(image_data, mime_type, api_key):
-    """Analyse an image using the Google Gemini REST API."""
+    """Analyse an image using the Google Gemini REST API with model failover."""
 
     configured = os.getenv("GEMINI_MODEL", "").strip().removeprefix("models/")
-    models_to_try = (
-        [configured]
-        if configured
-        else ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash"]
-    )
+    models_to_try = [configured] if configured else list(DEFAULT_GEMINI_MODELS)
 
     payload = {
         "contents": [
@@ -234,7 +256,10 @@ def _analyse_with_gemini(image_data, mime_type, api_key):
                 ]
             }
         ],
-        "generationConfig": {"temperature": 0.1},
+        "generationConfig": {
+            "temperature": 0.1,
+            "maxOutputTokens": 2048,
+        },
     }
 
     last_error = None
@@ -251,23 +276,22 @@ def _analyse_with_gemini(image_data, mime_type, api_key):
                 url,
                 payload,
                 headers={"x-goog-api-key": api_key},
-                timeout=90,
-                provider="Gemini",
+                timeout=45,
             )
             text = _extract_gemini_text(result)
             if not text:
                 raise RuntimeError("Gemini returned an empty response.")
-
             return text
 
         except RuntimeError as error:
             last_error = error
             err_msg = str(error)
-            is_retryable_status = any(
+            is_timeout = "timed out" in err_msg.lower()
+            is_retryable = is_timeout or any(
                 f"Gemini error {code}:" in err_msg
                 for code in (404, 429, 500, 502, 503, 504)
             )
-            if not is_retryable_status:
+            if not is_retryable:
                 raise
 
             if "Gemini error 503:" in err_msg or "Gemini error 500:" in err_msg:
@@ -277,8 +301,7 @@ def _analyse_with_gemini(image_data, mime_type, api_key):
                         url,
                         payload,
                         headers={"x-goog-api-key": api_key},
-                        timeout=90,
-                        provider="Gemini",
+                        timeout=45,
                     )
                     text = _extract_gemini_text(result)
                     if text:
@@ -295,97 +318,6 @@ def _analyse_with_gemini(image_data, mime_type, api_key):
     raise last_error or RuntimeError("No available Gemini model succeeded.")
 
 
-def _analyse_with_openai(image_data, mime_type, api_key):
-    """Analyse an image using the OpenAI Chat Completions Vision API."""
-
-    model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
-    payload = {
-        "model": model,
-        "temperature": 0.1,
-        "messages": [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": INSPECTION_PROMPT},
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:{mime_type};base64,{image_data}"},
-                    },
-                ],
-            }
-        ],
-    }
-
-    result = _post_json(
-        OPENAI_API_URL,
-        payload,
-        headers={"Authorization": f"Bearer {api_key}"},
-        timeout=90,
-        provider="OpenAI",
-    )
-
-    choices = result.get("choices") or []
-    message = choices[0].get("message") or {} if choices else {}
-    text = (message.get("content") or "").strip()
-
-    if not text:
-        raise RuntimeError("OpenAI returned an empty response.")
-
-    return text
-
-
-def _analyse_with_ollama(image_data):
-    """Analyse an image using a local Ollama server."""
-
-    payload = {
-        "model": os.getenv("OLLAMA_MODEL", MODEL_NAME),
-        "prompt": INSPECTION_PROMPT,
-        "images": [image_data],
-        "stream": False,
-        "options": {"temperature": 0.1},
-    }
-
-    result = _post_json(
-        os.getenv("OLLAMA_URL", OLLAMA_URL),
-        payload,
-        timeout=300,
-        provider="Ollama",
-    )
-
-    description = result.get("response", "").strip()
-    if not description:
-        raise RuntimeError("Ollama returned an empty response.")
-
-    return description
-
-
-def _select_provider():
-    """Choose active vision provider from VISION_PROVIDER or available API keys."""
-
-    preferred = os.getenv("VISION_PROVIDER", "auto").strip().lower()
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
-
-    if preferred == "gemini":
-        if not gemini_key:
-            raise RuntimeError("VISION_PROVIDER=gemini requires GEMINI_API_KEY.")
-        return "gemini", gemini_key
-
-    if preferred == "openai":
-        if not openai_key:
-            raise RuntimeError("VISION_PROVIDER=openai requires OPENAI_API_KEY.")
-        return "openai", openai_key
-
-    if preferred == "ollama":
-        return "ollama", None
-
-    if gemini_key:
-        return "gemini", gemini_key
-    if openai_key:
-        return "openai", openai_key
-    return "ollama", None
-
-
 # ======================================================
 # ANALYSE INFRASTRUCTURE IMAGE
 # ======================================================
@@ -395,25 +327,11 @@ def analyse_infrastructure_image(image_path):
     image_path = Path(image_path)
 
     if not image_path.exists():
+        raise FileNotFoundError(f"Image not found: {image_path}")
 
-        raise FileNotFoundError(
-            f"Image not found: {image_path}"
-        )
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured.")
 
-    mime_type = MIME_TYPES.get(image_path.suffix.lower(), "image/jpeg")
-
-    with open(image_path, "rb") as file:
-
-        image_data = base64.b64encode(
-            file.read()
-        ).decode("utf-8")
-
-    provider, api_key = _select_provider()
-
-    if provider == "gemini":
-        return _analyse_with_gemini(image_data, mime_type, api_key)
-
-    if provider == "openai":
-        return _analyse_with_openai(image_data, mime_type, api_key)
-
-    return _analyse_with_ollama(image_data)
+    image_data, mime_type = _encode_image_for_vision(image_path)
+    return _analyse_with_gemini(image_data, mime_type, api_key)

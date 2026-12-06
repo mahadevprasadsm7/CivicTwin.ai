@@ -5,12 +5,22 @@ from pathlib import Path
 
 from flask import Flask, render_template, request, jsonify
 
-# Load .env variables when python-dotenv is installed
+# Load .env variables (uses python-dotenv when installed, or built-in fallback)
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 try:
     from dotenv import load_dotenv
-    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+    load_dotenv(ENV_FILE)
 except ImportError:
-    pass
+    if ENV_FILE.exists():
+        for raw_line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and value and key not in os.environ:
+                os.environ[key] = value
 
 # Ensure backend directory is importable regardless of launch working directory
 BACKEND_DIR = str(Path(__file__).resolve().parent)
